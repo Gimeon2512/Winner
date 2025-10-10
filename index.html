@@ -1,0 +1,1359 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Winner's Adventure</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.39.7/dist/umd/supabase.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;700;900&display=swap" rel="stylesheet">
+    <style>
+        /* Your existing CSS styles remain the same */
+        :root {
+            --primary-color: #3b82f6;
+            --secondary-color: #f59e0b;
+            --success-color: #10b981;
+            --error-color: #ef4444;
+            --bg-light: #f3f4f6;
+            --bg-dark: #1f2937;
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background: radial-gradient(ellipse at bottom, #1b2735 0%, #090a0f 100%);
+            min-height: 100vh;
+            margin: 0;
+            padding: 1rem;
+            overflow: hidden;
+        }
+        .space-bg {
+            position: fixed;
+            inset: 0;
+            z-index: 0;
+            pointer-events: none;
+        }
+        .star {
+            position: absolute;
+            background: white;
+            border-radius: 50%;
+            opacity: 0.8;
+        }
+        .craft {
+            position: absolute;
+            font-size: 2.5rem;
+            animation: float 12s infinite linear;
+        }
+        @keyframes float {
+            0% { transform: translateY(0); }
+            50% { transform: translateY(-40px); }
+            100% { transform: translateY(0); }
+        }
+
+        .game-container {
+            background-color: white;
+            border-radius: 1.5rem;
+            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1);
+            padding: 2rem;
+            max-width: 900px;
+            width: 100%;
+            transition: all 0.3s ease-in-out;
+        }
+
+        .game-button {
+            transition: all 0.15s ease-out;
+            border-bottom: 4px solid rgba(0, 0, 0, 0.2);
+            font-weight: 700;
+            cursor: pointer;
+        }
+
+        .game-button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+        }
+
+        .game-button:active {
+            transform: translateY(2px);
+            border-bottom-width: 0;
+            box-shadow: none;
+        }
+
+        .level-card {
+            min-height: 150px;
+            transition: transform 0.2s;
+            cursor: pointer;
+        }
+
+        .level-card.locked {
+            background-color: var(--bg-dark);
+            color: #9ca3af;
+            cursor: not-allowed;
+            opacity: 0.5;
+            transform: scale(0.95);
+        }
+
+        .tile {
+            min-width: 80px;
+            min-height: 80px;
+            font-size: 2.5rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            user-select: none;
+            -webkit-user-select: none;
+            border-radius: 0.75rem;
+            background-color: #fff;
+            box-shadow: 0 5px var(--secondary-color);
+            transition: all 0.1s ease;
+            color: var(--bg-dark);
+        }
+
+        .tile:active {
+            transform: translateY(3px);
+            box-shadow: 0 2px var(--secondary-color);
+        }
+
+        .tile.correct {
+            background-color: var(--success-color);
+            color: white;
+            box-shadow: 0 5px #059669;
+        }
+
+        .tile.incorrect {
+            background-color: var(--error-color);
+            color: white;
+            box-shadow: 0 5px #b91c1c;
+        }
+
+        .tile.disabled {
+            cursor: default;
+            opacity: 0.7;
+        }
+        
+        .loading-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(255, 255, 255, 0.9);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 100;
+            border-radius: 1.5rem;
+            font-size: 1.5rem;
+            color: var(--primary-color);
+        }
+
+        .sound-button {
+            font-size: 3rem;
+            padding: 1rem 2rem;
+        }
+
+        .main-ui-container {
+            background: rgba(255,255,255,0.85);
+            border-radius: 1.5rem;
+            box-shadow: 0 8px 32px rgba(0,0,0,0.18);
+            padding: 2rem;
+            max-width: 900px;
+            margin: auto;
+            position: relative;
+            z-index: 1;
+        }
+
+        .main-nav[hidden], #next-button[hidden], #end-level-button[hidden] {
+            display: none !important;
+        }
+
+        /* Combat UI styles - improved avatars and labels */
+        .combat-area { width: 100%; height: 160px; position: relative; margin-bottom: 0.5rem; }
+        .combat-entity { width: 120px; height: 120px; border-radius: 12px; position: absolute; top: 12px; display:flex;flex-direction:column;align-items:center;justify-content:center;color:#fff;font-weight:700; padding:8px; box-sizing:border-box }
+        .combat-player { left: 18px; background: linear-gradient(180deg,var(--primary-color), #2563eb); }
+        .combat-opponent { right: 18px; background: linear-gradient(180deg, #ef4444, #c026d3); }
+        .avatar { font-size: 40px; line-height:1; margin-bottom:6px; }
+        .entity-label { font-size: 14px; opacity: 0.95 }
+        .hp-bar { width: 90%; height: 10px; background: rgba(0,0,0,0.15); border-radius: 8px; overflow: hidden; margin-top:6px }
+        .hp-fill { height: 100%; background: #10b981; width: 100%; transition: width 300ms ease; }
+        .hp-fill.opp { background: #f97316; }
+        .bullet { width: 14px; height: 14px; position: absolute; border-radius:50%; background: #f59e0b; top: 50%; transform: translateY(-50%); }
+        .game-over-overlay { position: absolute; inset:0; background: rgba(0,0,0,0.6); display:flex;align-items:center;justify-content:center;flex-direction:column;color:#fff;gap:12px;border-radius:1rem }
+    </style>
+</head>
+<body>
+<div class="space-bg" id="space-bg"></div>
+<!-- Sign-in Screen -->
+<div id="game-app" class="game-container">
+    <div id="main-ui-container" class="main-ui-container">
+    <div id="loading-message" class="loading-overlay">
+        <p>Loading Adventure... Please wait.</p>
+    </div>
+
+    <header class="mb-6 border-b pb-4">
+    <h1 class="text-4xl font-black text-gray-800 text-center">🏆 Winner's Adventure</h1>
+        <p class="text-center text-sm text-gray-500 mt-1" id="user-info">User ID: Loading...</p>
+        <div class="flex justify-center space-x-4 mt-4 main-nav" id="main-nav" hidden>
+            <button onclick="showScreen('menu')" class="game-button px-6 py-2 bg-gray-200 text-gray-700 rounded-lg">Home</button>
+            <button onclick="showScreen('phonics')" class="game-button px-6 py-2 bg-yellow-500 text-white rounded-lg">Phonics</button>
+            <button onclick="showScreen('math')" class="game-button px-6 py-2 bg-blue-500 text-white rounded-lg">Numbers</button>
+        </div>
+    </header>
+<div id="auth-container" class="space-y-8">
+        <!-- Login Screen -->
+        <div id="signin-screen" class="screen space-y-8">
+            <h2 class="text-3xl font-bold text-gray-700 text-center mb-6">Sign In</h2>
+            <form id="signin-form" class="flex flex-col items-center space-y-4" onsubmit="event.preventDefault(); handleSignIn();">
+                <input type="email" id="signin-email" class="px-4 py-2 rounded border w-64" placeholder="Email" required />
+                <input type="password" id="signin-password" class="px-4 py-2 rounded border w-64" placeholder="Password" required />
+                <select id="signin-role" class="px-4 py-2 rounded border w-64" required title="Select your role">
+                    <option value="kid">Kid</option>
+                    <option value="parent">Parent</option>
+                </select>
+                <button type="submit" class="game-button px-6 py-2 bg-blue-500 text-white rounded-lg">Sign In</button>
+            </form>
+            <div id="signin-error" class="text-red-500 text-center"></div>
+            <div class="text-center mt-2">
+                <button onclick="showSignup()" class="text-blue-600 underline">Don't have an account? Sign Up</button>
+            </div>
+        </div>
+        <!-- Signup Screen -->
+        <div id="signup-screen" class="screen space-y-8 hidden">
+            <h2 class="text-3xl font-bold text-gray-700 text-center mb-6">Sign Up</h2>
+            <form id="signup-form" class="flex flex-col items-center space-y-4" onsubmit="event.preventDefault(); handleSignup();">
+                <input type="email" id="signup-parent-email" class="px-4 py-2 rounded border w-64" placeholder="Parent Email" required />
+                <input type="text" id="signup-parent-name" class="px-4 py-2 rounded border w-64" placeholder="Parent Name" required />
+                <input type="password" id="signup-parent-password" class="px-4 py-2 rounded border w-64" placeholder="Parent Password" required />
+                <input type="text" id="signup-kid-name" class="px-4 py-2 rounded border w-64" placeholder="Kid Name" required />
+                <input type="password" id="signup-kid-password" class="px-4 py-2 rounded border w-64" placeholder="Kid Password" required />
+                <button type="submit" class="game-button px-6 py-2 bg-green-500 text-white rounded-lg">Sign Up</button>
+            </form>
+            <div id="signup-error" class="text-red-500 text-center"></div>
+            <div class="text-center mt-2">
+                <button onclick="showSignin()" class="text-blue-600 underline">Already have an account? Sign In</button>
+            </div>
+        </div>
+    </div>
+
+    <main id="game-screens">
+        <!-- Parent Dashboard Screen -->
+        <div id="parent-dashboard" class="screen hidden space-y-8">
+            <h2 class="text-3xl font-bold text-gray-700 text-center mb-6">Parent Dashboard</h2>
+            <div id="parent-children-list" class="mb-6"></div>
+            <div id="parent-study-time-panel" class="mb-6">
+                <h3 class="text-xl font-bold mb-2">Set Study Time for Child</h3>
+                <select id="study-child-select" class="px-3 py-2 rounded border" title="Select child">
+                    <!-- Children options injected here -->
+                </select>
+                <input type="time" id="study-time-input" class="px-3 py-2 rounded border ml-2" placeholder="Set study time" title="Set study time" />
+                <button onclick="setStudyTime()" class="game-button px-4 py-2 bg-blue-500 text-white rounded-lg ml-2">Set Study Time</button>
+                <div id="study-time-status" class="mt-2 text-green-600"></div>
+            </div>
+            <div id="parent-activity-log" class="mb-6">
+                <h3 class="text-xl font-bold mb-2">Recent Activity</h3>
+                <div id="activity-log-list"></div>
+            </div>
+        </div>
+
+        <div id="menu-screen" class="screen hidden space-y-8">
+        <h2 class="text-3xl font-bold text-gray-700 text-center">Welcome to Winner's Adventure!</h2>
+            <p class="text-center text-lg text-gray-600">Master phonics and math step by step!</p>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div onclick="showScreen('phonics')" class="level-card flex flex-col items-center justify-center bg-yellow-100 p-6 rounded-xl border-4 border-yellow-500 hover:scale-105">
+                    <span class="text-5xl">🗣️</span>
+                    <h3 class="text-xl font-extrabold mt-2 text-yellow-800">Complete Phonics</h3>
+                    <p class="text-sm text-yellow-700">All letter sounds, blends, and word patterns</p>
+                </div>
+                <div onclick="showScreen('math')" class="level-card flex flex-col items-center justify-center bg-blue-100 p-6 rounded-xl border-4 border-blue-500 hover:scale-105">
+                    <span class="text-5xl">🔢</span>
+                    <h3 class="text-xl font-extrabold mt-2 text-blue-800">Number World</h3>
+                    <p class="text-sm text-blue-700">Counting, sequencing, and math operations</p>
+                </div>
+            </div>
+        </div>
+
+        <div id="phonics-screen" class="screen hidden space-y-6">
+        <h2 class="text-3xl font-bold text-gray-700 text-center mb-6">Winner's Adventure: Phonics Levels</h2>
+            <div id="phonics-levels-container" class="grid grid-cols-2 sm:grid-cols-3 gap-4">
+                <!-- Level cards will be injected here -->
+            </div>
+        </div>
+
+        <div id="math-screen" class="screen hidden space-y-6">
+        <h2 class="text-3xl font-bold text-gray-700 text-center mb-6">Winner's Adventure: Number Levels</h2>
+            <div id="math-levels-container" class="grid grid-cols-2 sm:grid-cols-3 gap-4">
+                <!-- Level cards will be injected here -->
+            </div>
+        </div>
+
+        <div id="game-play-screen" class="screen hidden space-y-6 flex flex-col items-center">
+            <h3 id="game-title" class="text-3xl font-extrabold text-gray-800"></h3>
+            <p id="game-instruction" class="text-xl text-gray-600 text-center"></p>
+
+            <div id="game-area" class="w-full max-w-lg bg-gray-50 p-6 rounded-xl border-4 border-gray-300 min-h-[250px] flex flex-col items-center justify-center space-y-6">
+                <!-- Game elements go here -->
+            </div>
+
+            <div id="feedback-message" class="text-2xl font-bold mt-4 min-h-[40px]"></div>
+
+            <button id="next-button" onclick="nextQuestion()" class="game-button px-8 py-3 bg-green-500 text-white rounded-xl" hidden>
+                Next Question
+            </button>
+            <button id="end-level-button" onclick="endLevel()" class="game-button px-8 py-3 bg-blue-500 text-white rounded-xl" hidden>
+                Finish Level
+            </button>
+        </div>
+    </main>
+
+    <div id="modal-overlay" class="fixed inset-0 bg-black bg-opacity-50 hidden items-center justify-center z-50">
+        <div class="bg-white p-8 rounded-2xl max-w-sm w-full text-center shadow-2xl space-y-4">
+            <div class="text-6xl" id="modal-icon">🎉</div>
+            <h4 class="text-3xl font-bold text-green-500" id="modal-title">Level Cleared!</h4>
+            <p id="modal-text">Great job! You unlocked the next challenge.</p>
+            <button onclick="hideModal()" class="game-button px-6 py-2 bg-blue-500 text-white rounded-lg w-full">Continue Adventure</button>
+        </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// Supabase client setup
+const SUPABASE_URL = 'https://pxjwifpmtvvawwfhvpyo.supabase.co';
+const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InB4andpZnBtdHZ2YXd3Zmh2cHlvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjAwODQ3NDIsImV4cCI6MjA3NTY2MDc0Mn0.JEQMd6hlUA45ZmGt4l218dv95RBST6Clyx5he1ZPdCw';
+const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+// Space background generator
+function renderSpaceBg() {
+    const bg = document.getElementById('space-bg');
+    if (!bg) return;
+    
+    bg.innerHTML = '';
+    // Stars
+    for (let i = 0; i < 80; i++) {
+        const star = document.createElement('div');
+        star.className = 'star';
+        const size = Math.random() * 2 + 1;
+        star.style.width = star.style.height = size + 'px';
+        star.style.top = Math.random() * 100 + 'vh';
+        star.style.left = Math.random() * 100 + 'vw';
+        star.style.opacity = Math.random() * 0.7 + 0.3;
+        bg.appendChild(star);
+    }
+    // Crafts & saucers (emoji)
+    const crafts = ['🛸','🚀','🛰️','👾'];
+    for (let i = 0; i < crafts.length; i++) {
+        const craft = document.createElement('div');
+        craft.className = 'craft';
+        craft.textContent = crafts[i];
+        craft.style.top = (10 + i * 20 + Math.random() * 10) + 'vh';
+        craft.style.left = (10 + i * 20 + Math.random() * 10) + 'vw';
+        craft.style.animationDelay = (Math.random() * 10) + 's';
+        bg.appendChild(craft);
+    }
+}
+
+// Safe DOM element getter with null checking
+function safeGetElement(id) {
+    const element = document.getElementById(id);
+    if (!element) {
+        console.warn(`Element with id '${id}' not found`);
+    }
+    return element;
+}
+
+// Initialize the application when DOM is ready
+document.addEventListener('DOMContentLoaded', function() {
+    renderSpaceBg();
+    initializeApp();
+});
+
+// Global Game State
+window.gameState = {
+    db: null,
+    auth: null,
+    userId: 'initializing',
+    isAuthReady: false,
+    userProgress: {
+        phonicsLevel: 1,
+        mathLevel: 1,
+    },
+    currentModule: null,
+    currentLevel: null,
+    currentQuestionIndex: 0,
+    currentQuestionData: null,
+    questions: [],
+    currentSpelling: ''
+};
+
+// COMPLETE PHONICS CURRICULUM - 6 LEVELS
+const PHONICS_CONFIG = {
+    maxLevels: 6,
+    levels: {
+        1: { // Single Consonants and Short Vowels
+            title: "Level 1: Basic Letter Sounds",
+            instruction: "Click the letter that makes the sound you hear.",
+            questions: [
+                // All consonants
+                { audioPrompt: 'b', displaySound: 'B', options: ['B', 'P', 'D'], correct: 'B' },
+                { audioPrompt: 'k', displaySound: 'C', options: ['C', 'K', 'S'], correct: 'C' },
+                { audioPrompt: 'd', displaySound: 'D', options: ['D', 'B', 'T'], correct: 'D' },
+                { audioPrompt: 'f', displaySound: 'F', options: ['F', 'V', 'P'], correct: 'F' },
+                { audioPrompt: 'g', displaySound: 'G', options: ['G', 'J', 'K'], correct: 'G' },
+                { audioPrompt: 'h', displaySound: 'H', options: ['H', 'W', 'Y'], correct: 'H' },
+                { audioPrompt: 'j', displaySound: 'J', options: ['J', 'G', 'Y'], correct: 'J' },
+                { audioPrompt: 'k', displaySound: 'K', options: ['K', 'C', 'G'], correct: 'K' },
+                { audioPrompt: 'l', displaySound: 'L', options: ['L', 'R', 'W'], correct: 'L' },
+                { audioPrompt: 'm', displaySound: 'M', options: ['M', 'N', 'W'], correct: 'M' },
+                { audioPrompt: 'n', displaySound: 'N', options: ['N', 'M', 'H'], correct: 'N' },
+                { audioPrompt: 'p', displaySound: 'P', options: ['P', 'B', 'T'], correct: 'P' },
+                { audioPrompt: 'r', displaySound: 'R', options: ['R', 'L', 'W'], correct: 'R' },
+                { audioPrompt: 's', displaySound: 'S', options: ['S', 'C', 'Z'], correct: 'S' },
+                { audioPrompt: 't', displaySound: 'T', options: ['T', 'D', 'P'], correct: 'T' },
+                { audioPrompt: 'v', displaySound: 'V', options: ['V', 'F', 'W'], correct: 'V' },
+                { audioPrompt: 'w', displaySound: 'W', options: ['W', 'V', 'Y'], correct: 'W' },
+                { audioPrompt: 'y', displaySound: 'Y', options: ['Y', 'W', 'J'], correct: 'Y' },
+                { audioPrompt: 'z', displaySound: 'Z', options: ['Z', 'S', 'X'], correct: 'Z' },
+                
+                // Short vowels
+                { audioPrompt: 'ă', displaySound: 'A', options: ['A', 'E', 'O'], correct: 'A' },
+                { audioPrompt: 'ĕ', displaySound: 'E', options: ['E', 'A', 'I'], correct: 'E' },
+                { audioPrompt: 'ĭ', displaySound: 'I', options: ['I', 'E', 'U'], correct: 'I' },
+                { audioPrompt: 'ŏ', displaySound: 'O', options: ['O', 'U', 'A'], correct: 'O' },
+                { audioPrompt: 'ŭ', displaySound: 'U', options: ['U', 'O', 'I'], correct: 'U' }
+            ]
+        },
+        2: { // CVC Words (Consonant-Vowel-Consonant)
+            title: "Level 2: Simple 3-Letter Words",
+            instruction: "Spell the CVC word you hear by clicking the letters in order.",
+            questions: [
+                { word: 'CAT', letters: ['C', 'A', 'T'] },
+                { word: 'DOG', letters: ['D', 'O', 'G'] },
+                { word: 'PIG', letters: ['P', 'I', 'G'] },
+                { word: 'SUN', letters: ['S', 'U', 'N'] },
+                { word: 'HAT', letters: ['H', 'A', 'T'] },
+                { word: 'BED', letters: ['B', 'E', 'D'] },
+                { word: 'RED', letters: ['R', 'E', 'D'] },
+                { word: 'BUG', letters: ['B', 'U', 'G'] },
+                { word: 'MOP', letters: ['M', 'O', 'P'] },
+                { word: 'FAN', letters: ['F', 'A', 'N'] },
+                { word: 'JET', letters: ['J', 'E', 'T'] },
+                { word: 'BOX', letters: ['B', 'O', 'X'] },
+                { word: 'CUP', letters: ['C', 'U', 'P'] },
+                { word: 'LEG', letters: ['L', 'E', 'G'] },
+                { word: 'SIX', letters: ['S', 'I', 'X'] }
+            ]
+        },
+        3: { // Consonant Blends and Digraphs
+            title: "Level 3: Blends and Special Sounds",
+            instruction: "Click the letter pair that makes the sound you hear.",
+            questions: [
+                // Beginning blends
+                { audioPrompt: 'bl', displaySound: 'BL', options: ['BL', 'BR', 'FL'], correct: 'BL' },
+                { audioPrompt: 'br', displaySound: 'BR', options: ['BR', 'BL', 'CR'], correct: 'BR' },
+                { audioPrompt: 'cl', displaySound: 'CL', options: ['CL', 'CR', 'GL'], correct: 'CL' },
+                { audioPrompt: 'cr', displaySound: 'CR', options: ['CR', 'CL', 'FR'], correct: 'CR' },
+                { audioPrompt: 'dr', displaySound: 'DR', options: ['DR', 'TR', 'GR'], correct: 'DR' },
+                { audioPrompt: 'fl', displaySound: 'FL', options: ['FL', 'FR', 'BL'], correct: 'FL' },
+                { audioPrompt: 'fr', displaySound: 'FR', options: ['FR', 'FL', 'GR'], correct: 'FR' },
+                { audioPrompt: 'gl', displaySound: 'GL', options: ['GL', 'GR', 'CL'], correct: 'GL' },
+                { audioPrompt: 'gr', displaySound: 'GR', options: ['GR', 'GL', 'DR'], correct: 'GR' },
+                { audioPrompt: 'pl', displaySound: 'PL', options: ['PL', 'PR', 'BL'], correct: 'PL' },
+                { audioPrompt: 'pr', displaySound: 'PR', options: ['PR', 'PL', 'BR'], correct: 'PR' },
+                { audioPrompt: 'sk', displaySound: 'SK', options: ['SK', 'SC', 'SL'], correct: 'SK' },
+                { audioPrompt: 'sl', displaySound: 'SL', options: ['SL', 'SW', 'SK'], correct: 'SL' },
+                { audioPrompt: 'sp', displaySound: 'SP', options: ['SP', 'ST', 'SW'], correct: 'SP' },
+                { audioPrompt: 'st', displaySound: 'ST', options: ['ST', 'SP', 'SK'], correct: 'ST' },
+                { audioPrompt: 'sw', displaySound: 'SW', options: ['SW', 'SL', 'TW'], correct: 'SW' },
+                { audioPrompt: 'tr', displaySound: 'TR', options: ['TR', 'DR', 'GR'], correct: 'TR' },
+                
+                // Digraphs
+                { audioPrompt: 'ch', displaySound: 'CH', options: ['CH', 'SH', 'TH'], correct: 'CH' },
+                { audioPrompt: 'sh', displaySound: 'SH', options: ['SH', 'CH', 'TH'], correct: 'SH' },
+                { audioPrompt: 'th', displaySound: 'TH', options: ['TH', 'SH', 'WH'], correct: 'TH' },
+                { audioPrompt: 'wh', displaySound: 'WH', options: ['WH', 'W', 'TH'], correct: 'WH' },
+                { audioPrompt: 'ph', displaySound: 'PH', options: ['PH', 'F', 'P'], correct: 'PH' }
+            ]
+        },
+        4: { // Long Vowels and Silent E
+            title: "Level 4: Long Vowel Patterns",
+            instruction: "Spell the word with long vowel sounds.",
+            questions: [
+                { word: 'CAKE', letters: ['C', 'A', 'K', 'E'] },
+                { word: 'BIKE', letters: ['B', 'I', 'K', 'E'] },
+                { word: 'ROSE', letters: ['R', 'O', 'S', 'E'] },
+                { word: 'CUBE', letters: ['C', 'U', 'B', 'E'] },
+                { word: 'GAME', letters: ['G', 'A', 'M', 'E'] },
+                { word: 'FIVE', letters: ['F', 'I', 'V', 'E'] },
+                { word: 'TUNE', letters: ['T', 'U', 'N', 'E'] },
+                { word: 'RICE', letters: ['R', 'I', 'C', 'E'] },
+                { word: 'HOPE', letters: ['H', 'O', 'P', 'E'] }
+            ]
+        },
+        5: { // Vowel Teams and Diphthongs
+            title: "Level 5: Vowel Teams",
+            instruction: "Click the vowel team that makes the sound you hear.",
+            questions: [
+                // Vowel teams
+                { audioPrompt: 'ai', displaySound: 'AI', options: ['AI', 'AY', 'EA'], correct: 'AI' },
+                { audioPrompt: 'ay', displaySound: 'AY', options: ['AY', 'AI', 'EY'], correct: 'AY' },
+                { audioPrompt: 'ee', displaySound: 'EE', options: ['EE', 'EA', 'IE'], correct: 'EE' },
+                { audioPrompt: 'ea', displaySound: 'EA', options: ['EA', 'EE', 'EY'], correct: 'EA' },
+                { audioPrompt: 'ie', displaySound: 'IE', options: ['IE', 'EE', 'EI'], correct: 'IE' },
+                { audioPrompt: 'oa', displaySound: 'OA', options: ['OA', 'OW', 'OE'], correct: 'OA' },
+                { audioPrompt: 'oe', displaySound: 'OE', options: ['OE', 'OW', 'OA'], correct: 'OE' },
+                { audioPrompt: 'ue', displaySound: 'UE', options: ['UE', 'EW', 'UI'], correct: 'UE' },
+                { audioPrompt: 'ui', displaySound: 'UI', options: ['UI', 'UE', 'EW'], correct: 'UI' },
+                
+                // Diphthongs
+                { audioPrompt: 'oi', displaySound: 'OI', options: ['OI', 'OY', 'OW'], correct: 'OI' },
+                { audioPrompt: 'oy', displaySound: 'OY', options: ['OY', 'OI', 'AY'], correct: 'OY' },
+                { audioPrompt: 'ou', displaySound: 'OU', options: ['OU', 'OW', 'AU'], correct: 'OU' },
+                { audioPrompt: 'ow', displaySound: 'OW', options: ['OW', 'OU', 'AW'], correct: 'OW' },
+                { audioPrompt: 'au', displaySound: 'AU', options: ['AU', 'AW', 'OU'], correct: 'AU' },
+                { audioPrompt: 'aw', displaySound: 'AW', options: ['AW', 'AU', 'OW'], correct: 'AW' }
+            ]
+        },
+        6: { // Multi-syllable Words and Advanced Patterns
+            title: "Level 6: Advanced Words",
+            instruction: "Spell the longer word you hear.",
+            questions: [
+                { word: 'BUTTER', letters: ['B', 'U', 'T', 'T', 'E', 'R'] },
+                { word: 'RABBIT', letters: ['R', 'A', 'B', 'B', 'I', 'T'] },
+                { word: 'PENCIL', letters: ['P', 'E', 'N', 'C', 'I', 'L'] },
+                { word: 'BASKET', letters: ['B', 'A', 'S', 'K', 'E', 'T'] },
+                { word: 'SUNSET', letters: ['S', 'U', 'N', 'S', 'E', 'T'] },
+                { word: 'CANDLE', letters: ['C', 'A', 'N', 'D', 'L', 'E'] },
+                { word: 'POCKET', letters: ['P', 'O', 'C', 'K', 'E', 'T'] },
+                { word: 'LADDER', letters: ['L', 'A', 'D', 'D', 'E', 'R'] },
+                { word: 'TURTLE', letters: ['T', 'U', 'R', 'T', 'L', 'E'] },
+                { word: 'BANANA', letters: ['B', 'A', 'N', 'A', 'N', 'A'] }
+            ]
+        }
+    }
+};
+
+const MATH_CONFIG = {
+    maxLevels: 8,
+    levels: {
+        1: {
+            title: "Level 1: Listen & Select (1–10)",
+            instruction: "Listen to the number and select the correct option.",
+            questions: [
+                { count: 1, options: [1, 3, 2], correct: 1 },
+                { count: 2, options: [2, 4, 1], correct: 2 },
+                { count: 3, options: [3, 5, 1], correct: 3 },
+                { count: 4, options: [4, 2, 6], correct: 4 },
+                { count: 5, options: [5, 3, 7], correct: 5 },
+                { count: 6, options: [6, 4, 8], correct: 6 },
+                { count: 7, options: [7, 5, 9], correct: 7 },
+                { count: 8, options: [8, 6, 10], correct: 8 },
+                { count: 9, options: [9, 7, 8], correct: 9 },
+                { count: 10, options: [10, 8, 9], correct: 10 }
+            ]
+        },
+        2: {
+            title: "Level 2: Listen & Sequence (1–20)",
+            instruction: "Listen to the missing number and select it.",
+            questions: [
+                { sequence: [1, 2, '?', 4], missing: 3, options: [3, 5, 1] },
+                { sequence: [5, '?', 7, 8], missing: 6, options: [4, 6, 9] },
+                { sequence: ['?', 10, 11, 12], missing: 9, options: [8, 9, 13] },
+                { sequence: [14, 15, 16, '?'], missing: 17, options: [13, 17, 18] },
+                { sequence: [18, 19, '?', 21], missing: 20, options: [20, 19, 22] },
+                { sequence: ['?', 7, 8, 9], missing: 6, options: [5, 6, 10] },
+                { sequence: [12, 13, '?', 15], missing: 14, options: [14, 16, 11] }
+            ]
+        },
+        3: {
+            title: "Level 3: Addition to 10",
+            instruction: "Solve the addition problem.",
+            questions: [
+                { text: '2 + 3', answer: 5, options: [4, 5, 6] },
+                { text: '1 + 4', answer: 5, options: [3, 4, 5] },
+                { text: '6 + 2', answer: 8, options: [7, 8, 9] },
+                { text: '5 + 5', answer: 10, options: [9, 10, 11] },
+                { text: '3 + 4', answer: 7, options: [6, 7, 8] },
+                { text: '7 + 1', answer: 8, options: [7, 8, 9] },
+                { text: '4 + 3', answer: 7, options: [6, 7, 8] },
+                { text: '2 + 6', answer: 8, options: [7, 8, 9] }
+            ]
+        },
+        4: {
+            title: "Level 4: Subtraction to 10",
+            instruction: "Solve the subtraction problem.",
+            questions: [
+                { text: '5 - 2', answer: 3, options: [2, 3, 4] },
+                { text: '8 - 3', answer: 5, options: [4, 5, 6] },
+                { text: '10 - 4', answer: 6, options: [5, 6, 7] },
+                { text: '7 - 2', answer: 5, options: [4, 5, 6] },
+                { text: '9 - 5', answer: 4, options: [3, 4, 5] },
+                { text: '6 - 1', answer: 5, options: [4, 5, 6] },
+                { text: '8 - 6', answer: 2, options: [1, 2, 3] },
+                { text: '4 - 2', answer: 2, options: [1, 2, 3] }
+            ]
+        },
+        5: {
+            title: "Level 5: Addition to 20",
+            instruction: "Solve the addition problem.",
+            questions: [
+                { text: '8 + 7', answer: 15, options: [14, 15, 16] },
+                { text: '9 + 6', answer: 15, options: [14, 15, 16] },
+                { text: '12 + 4', answer: 16, options: [15, 16, 17] },
+                { text: '7 + 9', answer: 16, options: [15, 16, 17] },
+                { text: '11 + 5', answer: 16, options: [15, 16, 17] },
+                { text: '8 + 8', answer: 16, options: [15, 16, 17] },
+                { text: '13 + 3', answer: 16, options: [15, 16, 17] },
+                { text: '10 + 7', answer: 17, options: [16, 17, 18] }
+            ]
+        },
+        6: {
+            title: "Level 6: Mixed Operations",
+            instruction: "Solve the math problem (addition or subtraction).",
+            questions: [
+                { text: '5 + 3', answer: 8, options: [7, 8, 9] },
+                { text: '9 - 4', answer: 5, options: [4, 5, 6] },
+                { text: '7 + 2', answer: 9, options: [8, 9, 10] },
+                { text: '8 - 3', answer: 5, options: [4, 5, 6] },
+                { text: '4 + 6', answer: 10, options: [9, 10, 11] },
+                { text: '10 - 2', answer: 8, options: [7, 8, 9] }
+            ]
+        },
+        7: {
+            title: "Level 7: Double-Digit Numbers (10–99)",
+            instruction: "Listen to the double-digit number and select the correct option.",
+            questions: [
+                { number: 12, options: [12, 21, 22], correct: 12 },
+                { number: 34, options: [34, 43, 33], correct: 34 },
+                { number: 56, options: [56, 65, 66], correct: 56 },
+                { number: 78, options: [78, 87, 77], correct: 78 },
+                { number: 99, options: [99, 98, 89], correct: 99 },
+                { number: 25, options: [25, 52, 22], correct: 25 },
+                { number: 63, options: [63, 36, 66], correct: 63 },
+                { number: 47, options: [47, 74, 44], correct: 47 }
+            ]
+        },
+        8: {
+            title: "Level 8: Triple-Digit Numbers (100–999)",
+            instruction: "Listen to the triple-digit number and select the correct option.",
+            questions: [
+                { number: 123, options: [123, 132, 321], correct: 123 },
+                { number: 456, options: [456, 465, 654], correct: 456 },
+                { number: 789, options: [789, 798, 879], correct: 789 },
+                { number: 234, options: [234, 243, 432], correct: 234 },
+                { number: 567, options: [567, 576, 765], correct: 567 },
+                { number: 890, options: [890, 809, 980], correct: 890 },
+                { number: 345, options: [345, 354, 435], correct: 345 },
+                { number: 678, options: [678, 687, 768], correct: 678 }
+            ]
+        }
+    }
+};
+
+// Utility function to generate stars
+const generateStars = (count) => {
+    let stars = '';
+    for (let i = 0; i < count; i++) {
+        stars += `<svg class="w-8 h-8 text-yellow-500" fill="currentColor" viewBox="0 0 20 20"><path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.817 2.046a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.817-2.046a1 1 0 00-1.175 0l-2.817 2.046c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.001 8.72c-.783-.57-.381-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z" /></svg>`;
+    }
+    return `<div class="flex flex-wrap justify-center gap-3">${stars}</div>`;
+};
+
+// Initialize the application
+const initializeApp = async () => {
+    try {
+        // Mock initialization for demo
+        setTimeout(() => {
+            window.gameState.userId = 'demo-user';
+            window.gameState.isAuthReady = true;
+            
+            const userInfo = safeGetElement('user-info');
+            if (userInfo) {
+                userInfo.textContent = `User ID: ${window.gameState.userId}`;
+            }
+            
+            loadProgress();
+        }, 1000);
+    } catch (error) {
+        console.error("Initialization Error:", error);
+        const loadingMessage = safeGetElement('loading-message');
+        if (loadingMessage) {
+            loadingMessage.innerHTML = '<p class="text-red-500">Error loading game.</p>';
+        }
+    }
+};
+
+const loadProgress = () => {
+    // Mock progress loading
+    window.gameState.userProgress = {
+        phonicsLevel: 1,
+        mathLevel: 1,
+    };
+    
+    renderLevelSelect('phonics');
+    renderLevelSelect('math');
+    
+    const loadingMessage = safeGetElement('loading-message');
+    const mainNav = safeGetElement('main-nav');
+    
+    if (loadingMessage) loadingMessage.style.display = 'none';
+    if (mainNav) mainNav.style.display = 'flex';
+    
+    // Show menu screen by default
+    showScreen('menu');
+};
+
+// UI Navigation
+window.showScreen = (screenId) => {
+    document.querySelectorAll('.screen').forEach(el => {
+        if (el.id !== 'signin-screen') { // Keep signin screen visible by default
+            el.classList.add('hidden');
+        }
+    });
+    
+    const screen = safeGetElement(`${screenId}-screen`);
+    if (screen) {
+        screen.classList.remove('hidden');
+    } else if (screenId === 'menu') {
+        const menuScreen = safeGetElement('menu-screen');
+        if (menuScreen) menuScreen.classList.remove('hidden');
+    }
+};
+
+// Show signin/signup screens
+window.showSignup = () => {
+    const signinScreen = safeGetElement('signin-screen');
+    const signupScreen = safeGetElement('signup-screen');
+    if (signinScreen) signinScreen.classList.add('hidden');
+    if (signupScreen) signupScreen.classList.remove('hidden');
+};
+
+window.showSignin = () => {
+    const signinScreen = safeGetElement('signin-screen');
+    const signupScreen = safeGetElement('signup-screen');
+    if (signupScreen) signupScreen.classList.add('hidden');
+    if (signinScreen) signinScreen.classList.remove('hidden');
+};
+
+const renderLevelSelect = (module) => {
+    const container = safeGetElement(`${module}-levels-container`);
+    if (!container) return;
+    
+    const config = module === 'phonics' ? PHONICS_CONFIG : MATH_CONFIG;
+    const maxUnlockedLevel = window.gameState.userProgress[`${module}Level`];
+    let html = '';
+
+    for (let level = 1; level <= config.maxLevels; level++) {
+        const isUnlocked = level <= maxUnlockedLevel;
+        const cardClass = isUnlocked ? 
+            `bg-${module === 'phonics' ? 'yellow' : 'blue'}-100 hover:scale-[1.02]` : 
+            'locked';
+        const clickAction = isUnlocked ? 
+            `startLevel('${module}', ${level})` : 
+            `showModal('Locked!', 'Complete Level ${level - 1} first.', '🔒', 'gray')`;
+        const statusText = isUnlocked ? 
+            (level < maxUnlockedLevel ? 'CLEARED' : 'START') : 
+            'LOCKED';
+
+        html += `
+            <div onclick="${clickAction}" class="level-card flex flex-col items-center justify-center p-4 rounded-xl border-4 border-${module === 'phonics' ? 'yellow' : 'blue'}-500 ${cardClass}">
+                <h3 class="text-2xl font-black mb-2">Level ${level}</h3>
+                <p class="text-sm font-bold text-center mb-2">${config.levels[level].title.split(': ')[1]}</p>
+                <span class="text-xs font-bold px-3 py-1 rounded-full ${isUnlocked ? 'bg-green-500 text-white' : 'bg-gray-700 text-gray-200'}">${statusText}</span>
+            </div>
+        `;
+    }
+    container.innerHTML = html;
+};
+
+window.showModal = (title, text, icon, color = 'green') => {
+    const modalTitle = safeGetElement('modal-title');
+    const modalText = safeGetElement('modal-text');
+    const modalIcon = safeGetElement('modal-icon');
+    const modalOverlay = safeGetElement('modal-overlay');
+    
+    if (modalTitle) modalTitle.textContent = title;
+    if (modalText) modalText.textContent = text;
+    if (modalIcon) modalIcon.textContent = icon;
+    if (modalTitle) modalTitle.className = `text-3xl font-bold text-${color}-500`;
+    if (modalOverlay) modalOverlay.style.display = 'flex';
+};
+
+window.hideModal = () => {
+    const modalOverlay = safeGetElement('modal-overlay');
+    if (modalOverlay) modalOverlay.style.display = 'none';
+    showScreen(window.gameState.currentModule || 'menu');
+};
+
+// Game Logic
+window.startLevel = (module, level) => {
+    const config = module === 'phonics' ? PHONICS_CONFIG : MATH_CONFIG;
+    const levelData = config.levels[level];
+
+    if (!levelData) {
+        console.error(`Level ${level} not found for ${module}`);
+        return;
+    }
+
+    window.gameState.currentModule = module;
+    window.gameState.currentLevel = level;
+    window.gameState.currentQuestionIndex = 0;
+    window.gameState.questions = [...levelData.questions];
+    window.gameState.questions = shuffleArray(window.gameState.questions);
+    window.gameState.questions = window.gameState.questions.slice(0, 8); // 8 questions per level
+    
+    const gameTitle = safeGetElement('game-title');
+    const gameInstruction = safeGetElement('game-instruction');
+    
+    if (gameTitle) gameTitle.textContent = levelData.title;
+    if (gameInstruction) gameInstruction.textContent = levelData.instruction;
+
+    showScreen('game-play');
+    // initialize combat UI for shooter-style feedback
+    initCombatUI();
+    // enable audio-driven selection for early math levels
+    if (module === 'math' && level <= 2) {
+        window.gameState.audioMathMode = true;
+    } else {
+        window.gameState.audioMathMode = false;
+    }
+    nextQuestion();
+};
+
+window.nextQuestion = () => {
+    const feedbackMessage = safeGetElement('feedback-message');
+    const nextButton = safeGetElement('next-button');
+    const endLevelButton = safeGetElement('end-level-button');
+    
+    if (feedbackMessage) feedbackMessage.textContent = '';
+    if (nextButton) nextButton.style.display = 'none';
+    if (endLevelButton) endLevelButton.style.display = 'none';
+    
+    if (window.gameState.currentQuestionIndex < window.gameState.questions.length) {
+        window.gameState.currentQuestionData = window.gameState.questions[window.gameState.currentQuestionIndex];
+        renderQuestion(window.gameState.currentModule, window.gameState.currentLevel, window.gameState.currentQuestionData);
+        window.gameState.currentQuestionIndex++;
+    } else {
+        window.endLevel(true);
+    }
+};
+
+const renderQuestion = (module, level, data) => {
+    const gameArea = safeGetElement('game-area');
+    if (!gameArea) return;
+    
+    let html = '';
+
+    if (module === 'phonics') {
+        if (level === 1 || level === 3 || level === 5) {
+            html = renderPhonicsSoundMatch(data);
+        } else if (level === 2 || level === 4 || level === 6) {
+            html = renderPhonicsSpelling(data);
+        }
+    } else if (module === 'math') {
+        if (level === 1) {
+            html = renderMathLevel1(data);
+        } else if (level === 2) {
+            html = renderMathLevel2(data);
+        } else if (level >= 3 && level <= 6) {
+            html = renderMathLevel3(data);
+        } else if (level === 7 || level === 8) {
+            html = renderMathLevel7(data);
+        }
+    }
+
+    gameArea.innerHTML = html;
+
+    // Auto-play correct letter sound for phonics levels
+    if (module === 'phonics') {
+        if ((level === 1 || level === 3 || level === 5) && data.displaySound) {
+            setTimeout(() => playAudio(data.displaySound), 500);
+        } else if ((level === 2 || level === 4 || level === 6) && data.letters && data.letters[0]) {
+            setTimeout(() => playAudio(data.letters[0]), 500);
+        }
+    }
+};
+
+const renderPhonicsSoundMatch = (data) => {
+    // shuffle options so correct answer isn't always in the same position
+    const opts = shuffleArray([...data.options]);
+    let optionsHtml = opts.map(opt => `
+        <div class="tile game-button bg-yellow-300 shadow-yellow-600" onclick="checkPhonicsSound('${opt}', '${data.correct}')">${opt}</div>
+    `).join('');
+
+    // Always use displaySound for audio file lookup (e.g., A.mp3)
+    return `
+        <button onclick="playAudio('${data.displaySound}')" class="game-button px-6 py-4 bg-blue-500 text-white rounded-full text-2xl shadow-lg mb-6 sound-button">
+            🔊 Hear Sound
+        </button>
+        <div class="flex justify-center space-x-4 flex-wrap gap-4">
+            ${optionsHtml}
+        </div>
+    `;
+};
+
+const renderPhonicsSpelling = (data) => {
+    window.currentSpelling = '';
+    const targetWord = data.word.toUpperCase();
+    const sourceLetters = data.letters;
+    const buttonLetters = shuffleArray([...sourceLetters]).map(l => l.toUpperCase());
+
+    const letterButtons = buttonLetters.map(l => `
+        <button class="tile bg-yellow-300 shadow-yellow-600" onclick="handleSpellingClick('${l}', '${targetWord}')" data-letter="${l}">${l}</button>
+    `).join('');
+
+    const initialDisplay = Array(targetWord.length).fill('_').join(' ');
+
+    // For spelling, play the first letter sound (e.g., C.mp3 for CAT)
+    return `
+        <div class="flex flex-col items-center w-full">
+            <div class="text-4xl font-bold mb-4 min-h-[50px] text-gray-800 border-b-2 border-gray-400 p-2 w-full text-center" id="spelling-display">
+                ${initialDisplay}
+            </div>
+            <button onclick="playAudio('${sourceLetters[0]}')" class="game-button px-4 py-2 bg-green-500 text-white rounded-lg mb-4">
+                🔊 Hear Letter Sound
+            </button>
+            <div class="flex justify-center flex-wrap gap-3 mt-4 w-full">
+                ${letterButtons}
+            </div>
+            <button class="game-button px-4 py-2 mt-4 bg-red-500 text-white rounded-lg" onclick="resetSpelling()">Clear</button>
+        </div>
+    `;
+};
+
+const renderMathLevel1 = (data) => {
+    const audioMode = !!window.gameState.audioMathMode;
+    // randomize numeric option order
+    const opts = shuffleArray([...data.options]);
+    let optionsHtml = opts.map(opt => `
+        <div class="tile game-button bg-blue-300 shadow-blue-600" onclick="checkMathAnswer(${opt}, ${data.correct})">${opt}</div>
+    `).join('');
+
+    return `
+        <div class="mb-6 text-center w-full">
+            ${audioMode ? `<button class="game-button px-6 py-3 bg-blue-500 text-white rounded-lg" onclick="playAudio(${data.count})">🔊 Listen</button>` : generateStars(data.count)}
+        </div>
+        <div class="flex justify-center space-x-4 flex-wrap gap-4">
+            ${optionsHtml}
+        </div>
+    `;
+};
+
+const renderMathLevel2 = (data) => {
+    const audioMode = !!window.gameState.audioMathMode;
+    let sequenceDisplay = data.sequence.map(item => 
+        item === '?' ? '<span class="text-4xl font-black text-red-500">?</span>' : `<span class="text-4xl font-black text-gray-800">${item}</span>`
+    ).join(' <span class="text-4xl text-gray-400">→</span> ');
+
+    // shuffle the choice order so the missing number isn't always first
+    const opts = shuffleArray([...data.options]);
+    let optionsHtml = opts.map(opt => `
+        <div class="tile game-button bg-blue-300 shadow-blue-600" onclick="checkMathAnswer(${opt}, ${data.missing})">${opt}</div>
+    `).join('');
+
+    return `
+        <div class="mb-8 p-4 bg-blue-50 rounded-lg text-center w-full">
+            ${audioMode ? `<button class="game-button px-6 py-3 bg-blue-500 text-white rounded-lg" onclick="playAudio(${data.missing})">🔊 Listen</button>` : `<div class="flex justify-center space-x-3 items-center">${sequenceDisplay}</div>`}
+        </div>
+        <div class="flex justify-center space-x-4 flex-wrap gap-4">
+            ${optionsHtml}
+        </div>
+    `;
+};
+
+const renderMathLevel3 = (data) => {
+    // randomize options for variety
+    const opts = shuffleArray([...data.options]);
+    let optionsHtml = opts.map(opt => `
+        <div class="tile game-button bg-blue-300 shadow-blue-600" onclick="checkMathAnswer(${opt}, ${data.answer})">${opt}</div>
+    `).join('');
+
+    return `
+        <div class="text-6xl font-black text-gray-800 mb-8 p-4 bg-blue-50 rounded-lg text-center">
+            ${data.text}
+        </div>
+        <div class="flex justify-center space-x-4 flex-wrap gap-4">
+            ${optionsHtml}
+        </div>
+    `;
+};
+
+const renderMathLevel7 = (data) => {
+    // For number recognition levels 7-8
+    const opts = shuffleArray([...data.options]);
+    let optionsHtml = opts.map(opt => `
+        <div class="tile game-button bg-blue-300 shadow-blue-600" onclick="checkMathAnswer(${opt}, ${data.correct})">${opt}</div>
+    `).join('');
+
+    return `
+        <div class="mb-6 text-center w-full">
+            <button class="game-button px-6 py-3 bg-blue-500 text-white rounded-lg" onclick="playAudio(${data.number})">🔊 Listen to Number</button>
+        </div>
+        <div class="flex justify-center space-x-4 flex-wrap gap-4">
+            ${optionsHtml}
+        </div>
+    `;
+};
+
+// Answer Checking Functions
+window.checkPhonicsSound = (selected, correct) => {
+    document.querySelectorAll('.tile').forEach(tile => tile.onclick = null);
+    const selectedTile = Array.from(document.querySelectorAll('.tile')).find(t => t.textContent.trim() === selected);
+    
+    if (selected === correct) {
+        selectedTile?.classList.add('correct');
+        showCorrectFeedback();
+    } else {
+        selectedTile?.classList.add('incorrect');
+        const correctTile = Array.from(document.querySelectorAll('.tile')).find(t => t.textContent.trim() === correct);
+        correctTile?.classList.add('correct');
+        showIncorrectFeedback();
+    }
+};
+
+window.handleSpellingClick = (letter, targetWord) => {
+    const display = safeGetElement('spelling-display');
+    const button = document.querySelector(`[data-letter="${letter}"]:not(.disabled)`);
+    
+    if (!button || !display) return;
+
+    if (window.currentSpelling.length < targetWord.length) {
+        window.currentSpelling += letter;
+        const displayText = window.currentSpelling + '_'.repeat(targetWord.length - window.currentSpelling.length);
+        display.textContent = displayText.split('').join(' ');
+        
+        button.classList.add('disabled', 'bg-gray-300', 'shadow-gray-400');
+        button.onclick = null;
+    }
+
+    if (window.currentSpelling.length === targetWord.length) {
+        document.querySelectorAll('.tile').forEach(btn => btn.onclick = null);
+        
+        if (window.currentSpelling === targetWord) {
+            showCorrectFeedback();
+        } else {
+            showIncorrectFeedback(true);
+        }
+    }
+};
+
+window.resetSpelling = () => {
+    window.currentSpelling = '';
+    const targetWord = window.gameState.currentQuestionData.word.toUpperCase();
+    const display = safeGetElement('spelling-display');
+    const feedbackMessage = safeGetElement('feedback-message');
+    
+    if (display) display.textContent = '_ '.repeat(targetWord.length).trim();
+    if (feedbackMessage) feedbackMessage.textContent = '';
+    
+    document.querySelectorAll('.tile').forEach(button => {
+        const letter = button.getAttribute('data-letter');
+        button.classList.remove('disabled', 'bg-gray-300', 'shadow-gray-400');
+        button.onclick = () => handleSpellingClick(letter, targetWord);
+    });
+};
+
+window.checkMathAnswer = (selected, correct) => {
+    document.querySelectorAll('.tile').forEach(tile => tile.onclick = null);
+    const selectedTile = Array.from(document.querySelectorAll('.tile')).find(t => t.textContent.trim() == selected);
+    
+    if (selected === correct) {
+        selectedTile?.classList.add('correct');
+        showCorrectFeedback();
+    } else {
+        selectedTile?.classList.add('incorrect');
+        const correctTile = Array.from(document.querySelectorAll('.tile')).find(t => t.textContent.trim() == correct);
+        correctTile?.classList.add('correct');
+        showIncorrectFeedback();
+    }
+};
+
+// Feedback System
+const showCorrectFeedback = () => {
+    const feedbackMessage = safeGetElement('feedback-message');
+    if (feedbackMessage) {
+        feedbackMessage.className = 'text-2xl font-bold mt-4 text-green-500';
+        feedbackMessage.textContent = '✅ Great work! You fired a shot!';
+    }
+    
+    // Player shoots opponent; on hit, advance to next question or finish level
+    playerShootAnim(() => {
+        setTimeout(() => {
+            const nextButton = safeGetElement('next-button');
+            const endLevelButton = safeGetElement('end-level-button');
+            
+            if (window.gameState.currentQuestionIndex < window.gameState.questions.length) {
+                if (nextButton) nextButton.style.display = 'block';
+            } else {
+                if (endLevelButton) endLevelButton.style.display = 'block';
+            }
+        }, 500);
+    });
+};
+
+const showIncorrectFeedback = (temporary = false) => {
+    // Play irritating game over sound
+    playGameOverSound();
+    // Show Game Over overlay and force back to menu
+    showGameOverOverlay();
+};
+
+function playGameOverSound() {
+    // Try to play assets/sounds/wrong.mp3, fallback to TTS
+    const assetPath = 'assets/sounds/wrong.mp3';
+    const audio = new Audio(assetPath);
+    let played = false;
+    const playFallback = () => {
+        if (played) return;
+        played = true;
+        if ('speechSynthesis' in window) {
+            window.speechSynthesis.cancel();
+            const u = new SpeechSynthesisUtterance('Game Over');
+            u.rate = 1.2;
+            u.volume = 1;
+            u.pitch = 0.2;
+            window.speechSynthesis.speak(u);
+        }
+    };
+    audio.addEventListener('canplaythrough', () => {
+        if (played) return;
+        audio.play().catch(() => playFallback());
+    }, { once: true });
+    audio.addEventListener('error', () => {
+        playFallback();
+    }, { once: true });
+    audio.load();
+    setTimeout(() => {
+        if (!played) audio.play().catch(() => playFallback());
+    }, 100);
+}
+
+function showGameOverOverlay() {
+    const gameArea = safeGetElement('game-area');
+    if (!gameArea) return;
+    
+    // remove existing overlay
+    const existing = document.getElementById('game-over-overlay');
+    if (existing) existing.remove();
+    
+    const overlay = document.createElement('div');
+    overlay.id = 'game-over-overlay';
+    overlay.className = 'game-over-overlay';
+    overlay.innerHTML = `<div style="font-size:32px;font-weight:900;color:#ef4444">GAME OVER</div><div style="font-size:20px;">You answered incorrectly.</div>`;
+    
+    const menu = document.createElement('button');
+    menu.className = 'game-button px-6 py-2 bg-gray-700 text-white rounded-lg';
+    menu.textContent = 'Back to Menu';
+    menu.onclick = () => { 
+        overlay.remove(); 
+        showScreen('menu'); 
+    };
+    
+    overlay.appendChild(menu);
+    gameArea.appendChild(overlay);
+}
+
+window.endLevel = (success = true) => {
+    if (!success) {
+        showScreen(window.gameState.currentModule || 'menu');
+        return;
+    }
+
+    const { currentModule, currentLevel, userProgress } = window.gameState;
+    const config = currentModule === 'phonics' ? PHONICS_CONFIG : MATH_CONFIG;
+    const maxLevel = config.maxLevels;
+    
+    let newLevel = currentLevel;
+
+    if (currentLevel === userProgress[`${currentModule}Level`] && currentLevel < maxLevel) {
+        newLevel = currentLevel + 1;
+        userProgress[`${currentModule}Level`] = newLevel;
+        
+        showModal(
+            'Level UP!', 
+            `Awesome! You've mastered Level ${currentLevel} and unlocked Level ${newLevel}!`, 
+            '✨'
+        );
+    } else if (currentLevel === maxLevel) {
+        showModal(
+            'All Cleared!', 
+            'You have completed all levels in this module! Amazing work!', 
+            '🏆'
+        );
+    } else {
+        showModal(
+            'Level Cleared!', 
+            `You successfully completed Level ${currentLevel}! Keep practicing!`, 
+            '👍'
+        );
+    }
+
+    renderLevelSelect(currentModule);
+};
+
+// Play audio: prefer recorded asset (assets/sounds/<TEXT>.mp3) then fallback to TTS
+window.playAudio = (text) => {
+    try {
+        const label = String(text).toUpperCase();
+        const assetPath = `assets/sounds/${label}.mp3`;
+        const audio = new Audio(assetPath);
+        let played = false;
+
+        const playFallback = () => {
+            if (played) return;
+            played = true;
+            if ('speechSynthesis' in window) {
+                window.speechSynthesis.cancel();
+                const u = new SpeechSynthesisUtterance(String(text));
+                u.rate = 0.85;
+                u.volume = 1;
+                window.speechSynthesis.speak(u);
+            } else {
+                console.warn('No TTS support and audio asset failed:', assetPath);
+            }
+        };
+
+        audio.addEventListener('canplaythrough', () => {
+            if (played) return;
+            audio.play().catch(() => playFallback());
+        }, { once: true });
+
+        audio.addEventListener('error', () => {
+            playFallback();
+        }, { once: true });
+
+        // Try to load and play; if it fails the 'error' handler will call fallback
+        audio.load();
+        // small attempt to play in case canplaythrough doesn't fire quickly
+        setTimeout(() => {
+            if (!played) audio.play().catch(() => playFallback());
+        }, 100);
+    } catch (err) {
+        console.error('playAudio error:', err);
+    }
+};
+
+// Utility function
+const shuffleArray = (array) => {
+    const newArray = [...array];
+    for (let i = newArray.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [newArray[i], newArray[j]] = [newArray[j], newArray[i]];
+    }
+    return newArray;
+};
+
+// ---------------- Shooter / Combat DOM Helpers ----------------
+function initCombatUI() {
+    const gameArea = safeGetElement('game-area');
+    if (!gameArea) return;
+    
+    // remove existing combat area
+    const existing = document.getElementById('combat-area');
+    if (existing) existing.remove();
+
+    const combat = document.createElement('div');
+    combat.id = 'combat-area';
+    combat.className = 'combat-area w-full max-w-lg';
+
+    const player = document.createElement('div');
+    player.className = 'combat-entity combat-player';
+    player.id = 'combat-player';
+    // Avatar + label
+    player.innerHTML = `<div class="avatar">🦸</div><div class="entity-label">YOU</div>`;
+    const pHp = document.createElement('div'); pHp.className = 'hp-bar'; pHp.id = 'player-hp'; const pFill = document.createElement('div'); pFill.className = 'hp-fill'; pFill.id = 'player-hp-fill'; pHp.appendChild(pFill);
+    player.appendChild(pHp);
+
+    const opp = document.createElement('div');
+    opp.className = 'combat-entity combat-opponent';
+    opp.id = 'combat-opponent';
+    opp.innerHTML = `<div class="avatar">👾</div><div class="entity-label">OPPONENT</div>`;
+    const oHp = document.createElement('div'); oHp.className = 'hp-bar'; oHp.id = 'opp-hp'; const oFill = document.createElement('div'); oFill.className = 'hp-fill opp'; oFill.id = 'opp-hp-fill'; oFill.style.background = '#f97316'; oHp.appendChild(oFill);
+    opp.appendChild(oHp);
+
+    combat.appendChild(player);
+    combat.appendChild(opp);
+    gameArea.prepend(combat);
+    // set hp dataset: player single-hit, opponent multi-hit (2)
+    combat.dataset.playerHp = 1;
+    combat.dataset.playerMax = 1;
+    combat.dataset.oppHp = 2;
+    combat.dataset.oppMax = 2;
+    // reset hp fill widths
+    const playerHpFill = document.getElementById('player-hp-fill');
+    const oppHpFill = document.getElementById('opp-hp-fill');
+    if (playerHpFill) playerHpFill.style.width = '100%';
+    if (oppHpFill) oppHpFill.style.width = '100%';
+}
+
+function playerShootAnim(onComplete) {
+    const combat = document.getElementById('combat-area');
+    if (!combat) { if (onComplete) onComplete(); return; }
+    const bullet = document.createElement('div'); bullet.className = 'bullet'; bullet.style.left = '110px'; bullet.style.background = '#10b981';
+    combat.appendChild(bullet);
+    // animate to opponent
+    const targetX = combat.offsetWidth - 140;
+    bullet.animate([{ left: '110px' }, { left: targetX + 'px' }], { duration: 450, easing: 'cubic-bezier(.22,.61,.36,1)' });
+    setTimeout(() => {
+        bullet.remove();
+        // decrement opp hp
+        const oppHp = parseInt(combat.dataset.oppHp, 10) - 1;
+        combat.dataset.oppHp = oppHp;
+        const oppMax = parseInt(combat.dataset.oppMax, 10) || 2;
+        const fill = document.getElementById('opp-hp-fill');
+        if (fill) fill.style.width = Math.max(0, (oppHp / oppMax) * 100) + '%';
+        // flash
+        const oppElem = document.getElementById('combat-opponent');
+        if (oppElem) {
+            oppElem.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.12)' }, { transform: 'scale(1)' }], { duration: 180 });
+        }
+        const isDead = oppHp <= 0;
+        if (onComplete) onComplete(isDead);
+    }, 480);
+}
+
+function opponentShootAnim(onComplete) {
+    const combat = document.getElementById('combat-area');
+    if (!combat) { if (onComplete) onComplete(); return; }
+    const bullet = document.createElement('div'); bullet.className = 'bullet'; bullet.style.left = (combat.offsetWidth - 124) + 'px'; bullet.style.background = '#ff6b6b';
+    combat.appendChild(bullet);
+    const targetX = 10;
+    bullet.animate([{ left: combat.offsetWidth - 124 + 'px' }, { left: targetX + 'px' }], { duration: 450, easing: 'cubic-bezier(.22,.61,.36,1)' });
+    setTimeout(() => {
+        bullet.remove();
+        const playerHp = parseInt(combat.dataset.playerHp, 10) - 1;
+        combat.dataset.playerHp = playerHp;
+        const playerMax = parseInt(combat.dataset.playerMax, 10) || 1;
+        const fill = document.getElementById('player-hp-fill');
+        if (fill) fill.style.width = Math.max(0, (playerHp / playerMax) * 100) + '%';
+        const playerElem = document.getElementById('combat-player');
+        if (playerElem) {
+            playerElem.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.12)' }, { transform: 'scale(1)' }], { duration: 180 });
+        }
+        const isDead = playerHp <= 0;
+        if (onComplete) onComplete(isDead);
+    }, 480);
+}
+
+// Stub functions for authentication (to be implemented)
+window.handleSignIn = function() {
+    // TODO: Implement sign in logic
+    console.log('Sign in functionality to be implemented');
+};
+
+window.handleSignup = function() {
+    // TODO: Implement sign up logic
+    console.log('Sign up functionality to be implemented');
+};
+
+window.showParentDashboard = function() {
+    // TODO: Implement parent dashboard
+    console.log('Parent dashboard to be implemented');
+};
+
+window.setStudyTime = function() {
+    // TODO: Implement study time setting
+    console.log('Set study time to be implemented');
+};
+</script>
+
+</body>
+</html>
