@@ -178,6 +178,59 @@
         .hp-fill.opp { background: #f97316; }
         .bullet { width: 14px; height: 14px; position: absolute; border-radius:50%; background: #f59e0b; top: 50%; transform: translateY(-50%); }
         .game-over-overlay { position: absolute; inset:0; background: rgba(0,0,0,0.6); display:flex;align-items:center;justify-content:center;flex-direction:column;color:#fff;gap:12px;border-radius:1rem }
+
+        /* Magical player spawn effect */
+        .combat-player.spawning {
+            clip-path: inset(100% 0 0 0);
+            animation: playerReveal 1.2s cubic-bezier(.22,.61,.36,1) 0.6s forwards;
+        }
+        @keyframes playerReveal {
+            0%   { clip-path: inset(100% 0 0 0); filter: brightness(2) saturate(1.5); }
+            40%  { filter: brightness(1.8) saturate(1.3); }
+            100% { clip-path: inset(0 0 0 0);    filter: brightness(1) saturate(1); }
+        }
+
+        .spawn-particle {
+            position: absolute;
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+            pointer-events: none;
+            z-index: 10;
+            animation: particleConverge var(--dur) cubic-bezier(.22,.61,.36,1) forwards;
+        }
+        @keyframes particleConverge {
+            0%   { opacity: 1; transform: translate(var(--sx), var(--sy)) scale(1); }
+            70%  { opacity: 1; }
+            100% { opacity: 0; transform: translate(0, 0) scale(0); }
+        }
+
+        .spawn-glow {
+            position: absolute;
+            inset: -8px;
+            border-radius: 16px;
+            pointer-events: none;
+            z-index: 5;
+            animation: glowPulse 1.6s ease-out forwards;
+        }
+        @keyframes glowPulse {
+            0%   { box-shadow: 0 0 30px 10px rgba(96,165,250,0.8), 0 0 60px 20px rgba(167,139,250,0.5); opacity: 1; }
+            50%  { box-shadow: 0 0 20px 8px rgba(96,165,250,0.5), 0 0 40px 14px rgba(167,139,250,0.3); opacity: 0.8; }
+            100% { box-shadow: 0 0 0 0 transparent; opacity: 0; }
+        }
+
+        .spawn-shimmer {
+            position: absolute;
+            font-size: 16px;
+            pointer-events: none;
+            z-index: 12;
+            animation: shimmerFloat var(--dur) ease-out forwards;
+        }
+        @keyframes shimmerFloat {
+            0%   { opacity: 0; transform: translate(var(--sx), var(--sy)) scale(0.5); }
+            30%  { opacity: 1; transform: translate(calc(var(--sx) * 0.3), calc(var(--sy) * 0.3)) scale(1); }
+            100% { opacity: 0; transform: translate(0, -20px) scale(0.3); }
+        }
     </style>
 </head>
 <body>
@@ -1241,6 +1294,75 @@ const shuffleArray = (array) => {
     return newArray;
 };
 
+// ---------------- Magical Player Spawn Animation ----------------
+function playPlayerSpawnAnimation(playerEl) {
+    const colors = ['#60a5fa', '#a78bfa', '#f472b6', '#34d399', '#fbbf24'];
+    const sparkles = ['✨', '⭐', '💫', '🌟'];
+    const parent = playerEl.parentElement;
+    if (!parent) return;
+
+    const pw = playerEl.offsetWidth  || 120;
+    const ph = playerEl.offsetHeight || 120;
+    const cx = playerEl.offsetLeft + pw / 2;
+    const cy = playerEl.offsetTop  + ph / 2;
+
+    // spawn converging particles
+    for (let i = 0; i < 24; i++) {
+        const p = document.createElement('div');
+        p.className = 'spawn-particle';
+        const angle = (Math.PI * 2 * i) / 24;
+        const radius = 80 + Math.random() * 60;
+        const sx = Math.cos(angle) * radius;
+        const sy = Math.sin(angle) * radius;
+        const dur = 0.6 + Math.random() * 0.5;
+        p.style.setProperty('--sx', sx + 'px');
+        p.style.setProperty('--sy', sy + 'px');
+        p.style.setProperty('--dur', dur + 's');
+        p.style.left = cx + 'px';
+        p.style.top  = cy + 'px';
+        p.style.background = colors[i % colors.length];
+        p.style.boxShadow = `0 0 6px ${colors[i % colors.length]}`;
+        p.style.animationDelay = (Math.random() * 0.2) + 's';
+        parent.appendChild(p);
+        p.addEventListener('animationend', () => p.remove());
+    }
+
+    // sparkle emoji shimmers
+    for (let i = 0; i < 8; i++) {
+        const s = document.createElement('div');
+        s.className = 'spawn-shimmer';
+        s.textContent = sparkles[i % sparkles.length];
+        const angle = (Math.PI * 2 * i) / 8;
+        const radius = 50 + Math.random() * 40;
+        const sx = Math.cos(angle) * radius;
+        const sy = Math.sin(angle) * radius;
+        const dur = 0.8 + Math.random() * 0.6;
+        s.style.setProperty('--sx', sx + 'px');
+        s.style.setProperty('--sy', sy + 'px');
+        s.style.setProperty('--dur', dur + 's');
+        s.style.left = cx + 'px';
+        s.style.top  = cy + 'px';
+        s.style.animationDelay = (0.1 + Math.random() * 0.3) + 's';
+        parent.appendChild(s);
+        s.addEventListener('animationend', () => s.remove());
+    }
+
+    // glow halo behind the player
+    const glow = document.createElement('div');
+    glow.className = 'spawn-glow';
+    playerEl.style.position = 'absolute';
+    playerEl.appendChild(glow);
+    glow.addEventListener('animationend', () => glow.remove());
+
+    // remove the spawning class after reveal completes
+    playerEl.addEventListener('animationend', function handler(e) {
+        if (e.animationName === 'playerReveal') {
+            playerEl.classList.remove('spawning');
+            playerEl.removeEventListener('animationend', handler);
+        }
+    });
+}
+
 // ---------------- Shooter / Combat DOM Helpers ----------------
 function initCombatUI() {
     const gameArea = safeGetElement('game-area');
@@ -1255,9 +1377,8 @@ function initCombatUI() {
     combat.className = 'combat-area w-full max-w-lg';
 
     const player = document.createElement('div');
-    player.className = 'combat-entity combat-player';
+    player.className = 'combat-entity combat-player spawning';
     player.id = 'combat-player';
-    // Avatar + label
     player.innerHTML = `<div class="avatar">🦸</div><div class="entity-label">YOU</div>`;
     const pHp = document.createElement('div'); pHp.className = 'hp-bar'; pHp.id = 'player-hp'; const pFill = document.createElement('div'); pFill.className = 'hp-fill'; pFill.id = 'player-hp-fill'; pHp.appendChild(pFill);
     player.appendChild(pHp);
@@ -1282,6 +1403,8 @@ function initCombatUI() {
     const oppHpFill = document.getElementById('opp-hp-fill');
     if (playerHpFill) playerHpFill.style.width = '100%';
     if (oppHpFill) oppHpFill.style.width = '100%';
+
+    playPlayerSpawnAnimation(player);
 }
 
 function playerShootAnim(onComplete) {
